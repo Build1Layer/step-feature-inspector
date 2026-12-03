@@ -1,4 +1,5 @@
 /target/
+/target-check/
 *.xlsx
 *.log
 .DS_Store

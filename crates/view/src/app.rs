@@ -8,6 +8,7 @@ use inspector_model::{Document, analyse_batch, discover};
 use inspector_report::write_report;
 
 use crate::charts::AnalysisDialog;
+use crate::icons::{self, Icon};
 use crate::style::{self, INK, KIND_COLORS, MINT, SUNNY, WHITE};
 use crate::viewport::Viewport;
 
@@ -130,8 +131,8 @@ impl InspectorApp {
         }
     }
 
-    fn toolbar_button(ui: &mut egui::Ui, label: &str, fill: Color32, enabled: bool) -> bool {
-        let (rect, response) = ui.allocate_exact_size(Vec2::new(label.chars().count() as f32 * 14.0 + 22.0, 34.0), Sense::click());
+    fn toolbar_button(ui: &mut egui::Ui, icon: Icon, tip: &str, fill: Color32, enabled: bool) -> bool {
+        let (rect, response) = ui.allocate_exact_size(Vec2::new(38.0, 38.0), Sense::click());
         let color = if !enabled {
             style::GREY
         } else if response.hovered() {
@@ -142,8 +143,8 @@ impl InspectorApp {
         ui.painter().rect_filled(rect.translate(Vec2::new(3.0, 3.0)), 0.0, INK);
         ui.painter().rect_filled(rect, 0.0, color);
         ui.painter().rect_stroke(rect, 0.0, Stroke::new(2.5, INK), StrokeKind::Inside);
-        ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, label, egui::FontId::proportional(14.0), INK);
-        response.on_hover_text(label).clicked() && enabled
+        icons::paint(ui, rect.shrink(8.0), icon, INK);
+        response.on_hover_text(tip).clicked() && enabled
     }
 
     fn show_toast(&mut self, ctx: &egui::Context) {
@@ -168,32 +169,32 @@ impl eframe::App for InspectorApp {
 
         egui::Panel::top("toolbar").show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
-                if Self::toolbar_button(ui, "打开文件", MINT, true)
+                if Self::toolbar_button(ui, Icon::Open, "打开文件", MINT, true)
                     && let Some(path) = rfd::FileDialog::new().add_filter("模型", &["step", "stp", "stl"]).pick_file()
                 {
                     self.open_input(&path);
                 }
-                if Self::toolbar_button(ui, "打开文件夹", MINT, true)
+                if Self::toolbar_button(ui, Icon::Folder, "打开文件夹", MINT, true)
                     && let Some(path) = rfd::FileDialog::new().pick_folder()
                 {
                     self.open_input(&path);
                 }
-                if Self::toolbar_button(ui, "识别特征", SUNNY, !self.files.is_empty() && !self.busy) {
+                if Self::toolbar_button(ui, Icon::Inspect, "识别特征", SUNNY, !self.files.is_empty() && !self.busy) {
                     self.analyse_all(ui.ctx());
                 }
-                if Self::toolbar_button(ui, "导出 Excel", MINT, !self.analyses.is_empty()) {
+                if Self::toolbar_button(ui, Icon::Export, "导出 Excel", MINT, !self.analyses.is_empty()) {
                     self.export(ui.ctx());
                 }
-                if Self::toolbar_button(ui, "分析图表", style::LAVENDER, !self.analyses.is_empty()) {
+                if Self::toolbar_button(ui, Icon::Chart, "分析图表", style::LAVENDER, !self.analyses.is_empty()) {
                     self.dialog.open = true;
                 }
-                if Self::toolbar_button(ui, if self.xray { "实体模式" } else { "X 光模式" }, style::SEAFOAM, true) {
+                if Self::toolbar_button(ui, Icon::Xray, if self.xray { "实体模式" } else { "X 光模式" }, style::SEAFOAM, true) {
                     self.xray = !self.xray;
                 }
-                if Self::toolbar_button(ui, "重置视角", WHITE, true) {
+                if Self::toolbar_button(ui, Icon::Reset, "重置视角", WHITE, true) {
                     self.viewport.reset();
                 }
-                if Self::toolbar_button(ui, "清空", style::PEACH, true) {
+                if Self::toolbar_button(ui, Icon::Clear, "清空", style::PEACH, true) {
                     self.files.clear();
                     self.documents.clear();
                     self.analyses.clear();

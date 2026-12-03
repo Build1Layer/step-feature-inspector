@@ -133,6 +133,15 @@ impl Viewport {
         let scale = min_side * 0.45 * self.zoom / bounds.radius;
         let light = unit([0.4, 0.85, 0.55]).unwrap_or([0.0, 1.0, 0.0]);
         let center = rect.center();
+        let project = |p: V3| -> Option<Pos2> {
+            if !finite(p) {
+                return None;
+            }
+            let rel = sub(p, target);
+            let px = center.x + dot(rel, right) * scale;
+            let py = center.y - dot(rel, up) * scale;
+            (px.is_finite() && py.is_finite() && px.abs() <= 1e6 && py.abs() <= 1e6).then(|| Pos2::new(px, py))
+        };
 
         struct Projected {
             points: [Pos2; 3],
@@ -158,21 +167,19 @@ impl Viewport {
                 let Some(normal) = unit(cross(sub(world[1], world[0]), sub(world[2], world[0]))) else {
                     continue;
                 };
+                if !xray && dot(normal, to_eye) <= 0.0 {
+                    continue;
+                }
                 let mut projected = [Pos2::ZERO; 3];
                 let mut depth = 0.0;
                 let mut visible = true;
                 for (i, p) in world.iter().enumerate() {
-                    let rel = sub(*p, target);
-                    let x = dot(rel, right);
-                    let y = dot(rel, up);
-                    depth += dot(rel, to_eye);
-                    let px = center.x + x * scale;
-                    let py = center.y - y * scale;
-                    if !px.is_finite() || !py.is_finite() || px.abs() > 1e6 || py.abs() > 1e6 {
+                    let Some(pp) = project(*p) else {
                         visible = false;
                         break;
-                    }
-                    projected[i] = Pos2::new(px, py);
+                    };
+                    projected[i] = pp;
+                    depth += dot(sub(*p, target), to_eye);
                 }
                 if !visible || !rect.intersects(Rect::from_points(&projected)) {
                     continue;
@@ -186,10 +193,21 @@ impl Viewport {
         }
         // Far first, near last: later shapes are drawn on top.
         faces.sort_by(|a, b| a.depth.total_cmp(&b.depth));
-        let stroke = if xray { Stroke::new(1.0, INK.gamma_multiply(0.35)) } else { Stroke::new(1.0, INK.gamma_multiply(0.7)) };
+        let no_stroke = Stroke::new(0.0, Color32::TRANSPARENT);
         for face in faces {
             let fill = if xray { face.color.gamma_multiply(face.shade * 0.45) } else { face.color.gamma_multiply(face.shade) };
-            ui.painter().add(Shape::convex_polygon(face.points.to_vec(), fill, stroke));
+            ui.painter().add(Shape::convex_polygon(face.points.to_vec(), fill, no_stroke));
+        }
+        if xray {
+            let edge_stroke = Stroke::new(1.2, INK.gamma_multiply(0.65));
+            for body in bodies {
+                for edge in &body.mesh.edges {
+                    let points: Vec<Pos2> = edge.iter().filter_map(|p| project([p.x as f32, p.y as f32, p.z as f32])).collect();
+                    if points.len() > 1 {
+                        ui.painter().add(Shape::line(points, edge_stroke));
+                    }
+                }
+            }
         }
 
         ui.painter().rect_stroke(rect, 0.0, outline, StrokeKind::Inside);
