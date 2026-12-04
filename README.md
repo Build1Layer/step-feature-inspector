@@ -4,6 +4,8 @@
 
 ## 下载 Windows 版
 
+本项目使用 SignPath Foundation 提供的免费代码签名服务对 Windows 发布包进行签名（证书由 SignPath Foundation 持有）。
+
 打开[最新发布页](https://github.com/Build1Layer/step-feature-inspector/releases/latest)，优先下载 `step-feature-inspector-setup.exe`。安装器会把程序安装到当前用户目录，默认创建桌面快捷方式和开始菜单入口，并提供卸载入口。
 
 也可以下载 `step-feature-inspector-windows-x86_64.zip`，解压后运行 `step-feature-inspector.exe`。
