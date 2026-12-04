@@ -3684,9 +3684,7 @@ impl SolveApp {
         mesh_units::show(self, ui.ctx());
         stand_up::show(self, ui.ctx());
         prefs_notice::show(self, ui.ctx());
-        if self.context_menu_enabled {
-            context_menu::show(self, ui.ctx());
-        }
+        context_menu::show(self, ui.ctx());
         mouse_gesture::show(self, ui.ctx());
         delete::show(self, ui.ctx());
         easyprint_ui::show(self, ui.ctx());
