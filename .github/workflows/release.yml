@@ -51,7 +51,7 @@ jobs:
           Copy-Item 'target\release\step-feature-inspector.exe' 'dist\step-feature-inspector.exe' -Force
           Compress-Archive -Path 'dist\step-feature-inspector.exe' `
             -DestinationPath 'release\step-feature-inspector-windows-x86_64.zip' -Force
-          $version = $env:GITHUB_REF_NAME.TrimStart('v')
+          $version = ($env:GITHUB_REF_NAME.TrimStart('v') -split '-')[0]
           & $env:ISCC 'installer\step-feature-inspector.iss' `
             "/DMyAppVersion=$env:GITHUB_REF_NAME" `
             "/DMyAppVersionNumber=$version"
